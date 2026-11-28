@@ -109,7 +109,8 @@ impl Display {
         let mut major = 0i32;
         let mut minor = 0i32;
         // Safe because we ensure that the display is valid (i.e not NULL) before calling
-        // vaInitialize. The File will close the DRM fd on drop.
+        // vaInitialize. If initialization fails, terminate the display handle before
+        // returning so libva frees its resources. The File will close the DRM fd on drop.
         va_check(unsafe { bindings::vaInitialize(display, &mut major, &mut minor) })
             .map(|()| {
                 Rc::new(Self {
@@ -117,7 +118,12 @@ impl Display {
                     drm_file: file,
                 })
             })
-            .map_err(OpenDrmDisplayError::VaInitialize)
+            .map_err(|err| {
+                unsafe {
+                    bindings::vaTerminate(display);
+                }
+                OpenDrmDisplayError::VaInitialize(err)
+            })
     }
 
     /// Opens the first device that succeeds and returns its `Display`.
