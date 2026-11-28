@@ -450,3 +450,50 @@ pub struct DrmPrimeSurfaceDescriptor {
     pub objects: Vec<DrmPrimeSurfaceDescriptorObject>,
     pub layers: Vec<DrmPrimeSurfaceDescriptorLayer>,
 }
+
+// Composer patch: upstream 0.0.13 ships the safe wrapper but no way to
+// create a surface from it. The fds stay owned by the descriptor, which the
+// surface keeps, so they outlive the import.
+impl ExternalBufferDescriptor for DrmPrimeSurfaceDescriptor {
+    const MEMORY_TYPE: MemoryType = MemoryType::DrmPrime2;
+    type DescriptorAttribute = bindings::VADRMPRIMESurfaceDescriptor;
+
+    fn va_surface_attribute(&mut self) -> Self::DescriptorAttribute {
+        use std::os::fd::AsRawFd;
+        let objects = std::array::from_fn(|i| {
+            self.objects
+                .get(i)
+                .map(
+                    |object| bindings::_VADRMPRIMESurfaceDescriptor__bindgen_ty_1 {
+                        fd: object.fd.as_raw_fd(),
+                        size: object.size,
+                        drm_format_modifier: object.drm_format_modifier,
+                    },
+                )
+                .unwrap_or_default()
+        });
+        let layers = std::array::from_fn(|i| {
+            self.layers
+                .get(i)
+                .map(
+                    |layer| bindings::_VADRMPRIMESurfaceDescriptor__bindgen_ty_2 {
+                        drm_format: layer.drm_format,
+                        num_planes: layer.num_planes,
+                        object_index: layer.object_index.map(u32::from),
+                        offset: layer.offset,
+                        pitch: layer.pitch,
+                    },
+                )
+                .unwrap_or_default()
+        });
+        bindings::VADRMPRIMESurfaceDescriptor {
+            fourcc: self.fourcc,
+            width: self.width,
+            height: self.height,
+            num_objects: self.objects.len().min(4) as u32,
+            objects,
+            num_layers: self.layers.len().min(4) as u32,
+            layers,
+        }
+    }
+}
