@@ -203,6 +203,12 @@ impl<'a> AsMut<[u8]> for Image<'a> {
 
 impl<'a> Drop for Image<'a> {
     fn drop(&mut self) {
+        unsafe {
+            // Unmap before uploading with vaPutImage so any CPU writes are
+            // flushed before the driver reads the image buffer.
+            bindings::vaUnmapBuffer(self.display.handle(), self.image.buf);
+        }
+
         if !self.derived && self.dirty {
             // Safe because `picture.inner.context` represents a valid `VAContext`,
             // `picture.surface` represents a valid `VASurface` and `image` represents a valid
@@ -225,9 +231,6 @@ impl<'a> Drop for Image<'a> {
         }
 
         unsafe {
-            // Safe since the buffer is mapped in `Image::new`, so `self.image.buf` points to a
-            // valid `VABufferID`.
-            bindings::vaUnmapBuffer(self.display.handle(), self.image.buf);
             // Safe since `self.image` represents a valid `VAImage`.
             bindings::vaDestroyImage(self.display.handle(), self.image.image_id);
         }
