@@ -260,6 +260,11 @@ impl Buffer {
             BufferType::EncPackedHeaderData(ref mut data) => {
                 (data.as_mut_ptr() as *mut std::ffi::c_void, data.len())
             }
+
+            BufferType::ProcPipelineParameter(ref mut param) => (
+                param as *mut _ as *mut std::ffi::c_void,
+                std::mem::size_of_val(param),
+            ),
         };
 
         // Safe because `self` represents a valid `VAContext`. `ptr` and `size` are also ensured to
@@ -335,6 +340,10 @@ pub enum BufferType {
     /// Abstraction over `VAEncPackedHeaderDataBufferType`. The raw header bits
     /// (SPS, PPS or a slice header) that go with the parameter above.
     EncPackedHeaderData(Vec<u8>),
+    /// Abstraction over `VAProcPipelineParameterBufferType`: one video
+    /// post-processing pass (colour conversion, scaling) from the surface
+    /// named inside it to the picture's surface.
+    ProcPipelineParameter(bindings::VAProcPipelineParameterBuffer),
 }
 
 impl BufferType {
@@ -373,6 +382,10 @@ impl BufferType {
 
             BufferType::EncPackedHeaderData(_) => {
                 bindings::VABufferType::VAEncPackedHeaderDataBufferType
+            }
+
+            BufferType::ProcPipelineParameter(_) => {
+                bindings::VABufferType::VAProcPipelineParameterBufferType
             }
         }
     }
