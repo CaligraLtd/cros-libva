@@ -629,6 +629,22 @@ impl EncCodedBuffer {
     pub fn id(&self) -> bindings::VABufferID {
         self.0.id
     }
+
+    /// Wait until the driver has finished writing this buffer, so a map
+    /// reads the whole bitstream. Syncing the reconstructed surface is not
+    /// enough: a driver may still be writing the coded bitstream when the
+    /// surface is ready.
+    pub fn sync(&self) -> Result<(), VaError> {
+        // SAFETY: `self` holds a valid `VABufferID` on a live display.
+        va_check(unsafe {
+            bindings::vaSyncBuffer(
+                self.0.context.display().handle(),
+                self.0.id,
+                // `VA_TIMEOUT_INFINITE`
+                u64::MAX,
+            )
+        })
+    }
 }
 
 /// Helper to access a single segment of mapped coded buffer
