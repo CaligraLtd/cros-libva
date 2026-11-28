@@ -4,6 +4,8 @@
 
 //! Wrappers around `VAEncMisc*` types.
 
+use std::rc::Rc;
+
 use crate::bindings;
 
 #[repr(C)]
@@ -333,5 +335,79 @@ impl EncMiscParameterQuantization {
         &mut self,
     ) -> &mut MiscEncParamBuffer<bindings::VAEncMiscParameterQuantization> {
         &mut self.0
+    }
+}
+
+/// `VAEncMiscParameterBuffer` followed by `VAEncMiscParameterBufferROI`.
+///
+/// A driver reads the parameter from the header's `data`, 4 bytes in. The
+/// ROI structure holds a pointer, so `MiscEncParamBuffer` would align it to
+/// 8 and leave 4 bytes of padding where the driver starts reading.
+#[repr(C, packed(4))]
+pub struct MiscEncParamBufferROI {
+    hdr: bindings::VAEncMiscParameterBuffer,
+    value: bindings::VAEncMiscParameterBufferROI,
+}
+
+/// Wrapper over `VAEncMiscParameterBufferROI`: rectangles of the picture coded
+/// at a quantiser offset of their own. Applies to the one picture it is
+/// submitted with.
+///
+/// The structure points at the rectangles instead of holding them, and a
+/// driver reads them when the picture is rendered, so the `Buffer` made from
+/// this keeps them alive.
+pub struct EncMiscParameterROI {
+    inner: Box<MiscEncParamBufferROI>,
+    regions: Rc<[bindings::VAEncROI]>,
+}
+
+impl EncMiscParameterROI {
+    /// `regions` are `(x, y, width, height, delta)` in pixels, the first
+    /// taking precedence where two overlap; each `delta` is added to the
+    /// picture's quantiser. `min_delta_qp` and `max_delta_qp` bound what a
+    /// rate controller may make of them.
+    pub fn new(regions: &[(i16, i16, u16, u16, i8)], min_delta_qp: i8, max_delta_qp: i8) -> Self {
+        let regions: Rc<[bindings::VAEncROI]> = regions
+            .iter()
+            .map(|&(x, y, width, height, roi_value)| bindings::VAEncROI {
+                roi_rectangle: bindings::VARectangle {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+                roi_value,
+            })
+            .collect();
+        let inner = Box::new(MiscEncParamBufferROI {
+            hdr: bindings::_VAEncMiscParameterBuffer {
+                type_: bindings::VAEncMiscParameterType::VAEncMiscParameterTypeROI,
+                data: Default::default(),
+            },
+            value: bindings::VAEncMiscParameterBufferROI {
+                num_roi: regions.len() as u32,
+                max_delta_qp,
+                min_delta_qp,
+                // The driver only reads through this.
+                roi: regions.as_ptr().cast_mut(),
+                // `roi_value_is_qp_delta`.
+                roi_flags: bindings::_VAEncMiscParameterBufferROI__bindgen_ty_1 { value: 1 },
+                ..Default::default()
+            },
+        });
+        Self { inner, regions }
+    }
+
+    pub fn inner(&self) -> &MiscEncParamBufferROI {
+        &self.inner
+    }
+
+    pub(crate) fn inner_mut(&mut self) -> &mut MiscEncParamBufferROI {
+        &mut self.inner
+    }
+
+    /// The rectangles the structure points at.
+    pub(crate) fn regions(&self) -> Rc<[bindings::VAEncROI]> {
+        Rc::clone(&self.regions)
     }
 }

@@ -39,6 +39,9 @@ use crate::VaError;
 pub struct Buffer {
     context: Rc<Context>,
     id: bindings::VABufferID,
+    /// The rectangles an ROI parameter points at, which the driver reads
+    /// after `vaCreateBuffer` has copied the structure.
+    _roi_regions: Option<Rc<[bindings::VAEncROI]>>,
 }
 
 impl Buffer {
@@ -46,6 +49,12 @@ impl Buffer {
     /// [`Context::create_buffer`].
     pub(crate) fn new(context: Rc<Context>, mut type_: BufferType) -> Result<Self, VaError> {
         let mut buffer_id = 0;
+        let roi_regions = match type_ {
+            BufferType::EncMiscParameter(EncMiscParameter::ROI(ref wrapper)) => {
+                Some(wrapper.regions())
+            }
+            _ => None,
+        };
 
         /* we send all slices parameters as a single array in H264, AV1 */
         let nb_elements = match type_ {
@@ -283,6 +292,10 @@ impl Buffer {
                     wrapper.inner_mut() as *mut _ as *mut std::ffi::c_void,
                     std::mem::size_of_val(wrapper.inner_mut()),
                 ),
+                EncMiscParameter::ROI(ref mut wrapper) => (
+                    wrapper.inner_mut() as *mut _ as *mut std::ffi::c_void,
+                    std::mem::size_of_val(wrapper.inner_mut()),
+                ),
             },
             BufferType::ProcPipelineParameter(ref mut proc_pipeline_param) => (
                 proc_pipeline_param.inner_mut() as *mut _ as *mut std::ffi::c_void,
@@ -322,6 +335,7 @@ impl Buffer {
         Ok(Self {
             context,
             id: buffer_id,
+            _roi_regions: roi_regions,
         })
     }
 
@@ -396,6 +410,7 @@ impl Buffer {
         Ok(Self {
             context,
             id: buffer_id,
+            _roi_regions: None,
         })
     }
 }
@@ -732,6 +747,8 @@ pub enum EncMiscParameter {
     QualityLevel(EncMiscParameterBufferQualityLevel),
     /// Wrapper over `VAEncMiscParameterBuffer` with `VAEncMiscParameterQuantization`.
     Quantization(EncMiscParameterQuantization),
+    /// Wrapper over `VAEncMiscParameterBuffer` with `VAEncMiscParameterBufferROI`.
+    ROI(EncMiscParameterROI),
 }
 
 /// Abstraction over the `VAEncPackedHeaderType` enum values we support.
