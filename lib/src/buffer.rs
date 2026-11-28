@@ -562,7 +562,11 @@ impl<'p> MappedCodedBuffer<'p> {
             let size = segment.size;
             let buf = segment.buf;
 
-            let buf = unsafe { std::slice::from_raw_parts(buf as *mut u8, size as usize) };
+            let buf = if buf.is_null() || size == 0 {
+                &[]
+            } else {
+                unsafe { std::slice::from_raw_parts(buf as *const u8, size as usize) }
+            };
 
             segments.push(MappedCodedSegment {
                 bit_offset: segment.bit_offset,
