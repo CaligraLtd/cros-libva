@@ -57,14 +57,25 @@ impl<'a> Image<'a> {
             bindings::vaMapBuffer(surface.display().handle(), image.buf, &mut addr)
         }) {
             Ok(_) => {
-                // Assert that libva provided us with a coded resolution that is
-                // at least as large as `display_resolution`.
-                assert!(u32::from(image.width) >= display_resolution.0);
-                assert!(u32::from(image.height) >= display_resolution.1);
+                // Verify that libva returned a non-null mapping at least as
+                // large as `display_resolution`, unmapping and destroying the
+                // image instead of panicking or creating a null slice.
+                if u32::from(image.width) < display_resolution.0
+                    || u32::from(image.height) < display_resolution.1
+                    || addr.is_null()
+                {
+                    unsafe {
+                        bindings::vaUnmapBuffer(surface.display().handle(), image.buf);
+                        bindings::vaDestroyImage(surface.display().handle(), image.image_id);
+                    }
+                    return Err(
+                        va_check(bindings::VA_STATUS_ERROR_OPERATION_FAILED as bindings::VAStatus)
+                            .unwrap_err(),
+                    );
+                }
 
-                // Safe since `addr` points to data mapped onto our address space since we called
-                // `vaMapBuffer` above, which also guarantees that the data is valid for
-                // `image.data_size`.
+                // Safe since `addr` is non-null and points to data mapped onto
+                // our address space for `image.data_size` bytes.
                 let data =
                     unsafe { std::slice::from_raw_parts_mut(addr as _, image.data_size as usize) };
                 Ok(Image {
