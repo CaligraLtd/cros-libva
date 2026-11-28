@@ -434,7 +434,10 @@ impl EncPictureParameterBufferVP9 {
             skip_frame_flag,
             number_skip_frames,
             skip_frames_size,
-            va_reserved: Default::default(),
+            // libva 2.22 added fields to this struct; the ones this crate
+            // does not set take their zero value whichever version is built
+            // against.
+            ..Default::default()
         }))
     }
 
