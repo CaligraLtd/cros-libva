@@ -251,6 +251,15 @@ impl Buffer {
                     std::mem::size_of_val(wrapper.inner_mut()),
                 ),
             },
+
+            BufferType::EncPackedHeaderParameter(ref mut param) => (
+                param as *mut _ as *mut std::ffi::c_void,
+                std::mem::size_of_val(param),
+            ),
+
+            BufferType::EncPackedHeaderData(ref mut data) => {
+                (data.as_mut_ptr() as *mut std::ffi::c_void, data.len())
+            }
         };
 
         // Safe because `self` represents a valid `VAContext`. `ptr` and `size` are also ensured to
@@ -319,6 +328,13 @@ pub enum BufferType {
     EncCodedBuffer(usize),
     /// Abstraction over `VAEncMiscParameterBuffer`.
     EncMiscParameter(EncMiscParameter),
+    /// Abstraction over `VAEncPackedHeaderParameterBufferType`. Describes a
+    /// packed header (which one, and its bit length) the app supplies to the
+    /// encoder; drivers such as Mesa's radeonsi require these for H.264.
+    EncPackedHeaderParameter(bindings::VAEncPackedHeaderParameterBuffer),
+    /// Abstraction over `VAEncPackedHeaderDataBufferType`. The raw header bits
+    /// (SPS, PPS or a slice header) that go with the parameter above.
+    EncPackedHeaderData(Vec<u8>),
 }
 
 impl BufferType {
@@ -350,6 +366,14 @@ impl BufferType {
             BufferType::EncCodedBuffer(_) => bindings::VABufferType::VAEncCodedBufferType,
 
             BufferType::EncMiscParameter(_) => bindings::VABufferType::VAEncMiscParameterBufferType,
+
+            BufferType::EncPackedHeaderParameter(_) => {
+                bindings::VABufferType::VAEncPackedHeaderParameterBufferType
+            }
+
+            BufferType::EncPackedHeaderData(_) => {
+                bindings::VABufferType::VAEncPackedHeaderDataBufferType
+            }
         }
     }
 }
