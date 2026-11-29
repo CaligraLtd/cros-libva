@@ -42,6 +42,9 @@ pub struct Buffer {
     /// The rectangles an ROI parameter points at, which the driver reads
     /// after `vaCreateBuffer` has copied the structure.
     _roi_regions: Option<Rc<[bindings::VAEncROI]>>,
+    /// The regions, filters and references a pipeline parameter points at,
+    /// which the driver reads in `vaRenderPicture`.
+    _proc_pipeline: Option<ProcPipelineParameterBuffer>,
 }
 
 impl Buffer {
@@ -332,10 +335,16 @@ impl Buffer {
             )
         })?;
 
+        let proc_pipeline = match type_ {
+            BufferType::ProcPipelineParameter(params) => Some(params),
+            _ => None,
+        };
+
         Ok(Self {
             context,
             id: buffer_id,
             _roi_regions: roi_regions,
+            _proc_pipeline: proc_pipeline,
         })
     }
 
@@ -411,6 +420,7 @@ impl Buffer {
             context,
             id: buffer_id,
             _roi_regions: None,
+            _proc_pipeline: None,
         })
     }
 }
